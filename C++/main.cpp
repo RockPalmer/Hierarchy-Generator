@@ -599,74 +599,6 @@ std::set<Reference> ASTtoIntersection(const AST& ast) {
 		values.insert(ASTtoReference(a));
 	return values;
 };
-size_t getContainerId(const size_t id) {
-	for (const auto& [ containerId : attributeId ] : ATTRIBUTES) if (id == attributeId) return containerId;
-	return std::string::npos;
-};
-std::set<size_t> getEntityIdsByName(const size_t id,const std::string name) {
-	std::set<size_t> ids;
-	for (const auto& [ entityid , n ] : ENTITY_NAMES) if (entityid == id) ids.insert(entityid);
-	return ids;
-};
-size_t getNumberArguments(const size_t id) {
-	const size_t max = 0;
-	for (const auto& [ entityid , argumentid , index ] : ARGUMENTS) {
-		if (id == entityid && index > max) max = index;
-	};
-	return max + 1;
-};
-std::vector<AST> getArgumentsFromAST(const AST& ast) {
-	std::vector<AST> args;
-	if (ast.size() == 0) return args;
-	if (ast[0].type == GROUPER) return getArgumentsFromAST(ast[0]);
-	if (ast[0].type == BINARY && ast[0].op.size() == 1 && ast[0].op[0] == ",") {
-		args = ast[0].arguments;
-	};
-	return args;
-};
-size_t getArgumentId(const size_t id,const size_t index) {
-	for (const auto& [ entityid , argumentid , idx ] : ARGUMENTS) if (id == entityid && index == idx) return argumentid;
-	return std::string::npos;
-};
-std::set<std::string> getEntityNames(const size_t id) {
-	std::set<std::string> names;
-	for (const auto& [ entityid , name ] : ENTITY_NAMES) if (id == entityid) names.insert(name);
-	return names;
-};
-size_t getAttributeId(const size_t containerId,const AST& ast) {
-	if (ast.type == NONE) {
-		std::string name = ast.to_string();
-		if (name == Characters::TOP_REFERENCE) return TOP;
-		if (name == Characters::PARENT_REFERENCE) return getContainerId(containerId);
-		std::set<size_t> ids = getEntityIdsByName(containerId,name);
-		return *ids.begin();
-	};
-	if (ast.type == GROUPER) return getAttributeId(containerId,ast[0]);
-	if (ast.op[0] == Characters::ARGUMENT_OPERATOR) {
-		std::string name = ast[0].to_string();
-		std::vector<AST> argumentList = getArgumentsFromAST(ast[1]);
-		std::set<size_t> entityIds = getEntityIdsByName(containerId,name);
-		std::map<size_t,std::vector<size_t>> argumentIds;
-		for (const size_t id : entityIds) {
-			size_t numargs = getNumberArguments(id);
-			if (numargs == argumentList.size())
-				argumentIds[id] = std::vector<std::string>(numargs,0);
-		};
-		entityIds.clear();
-		std::set<std::string> names;
-		for (const auto& [ key , value ] : argumentIds)
-			entityIds.push_back(key);
-		for (const size_t id : entityIds) {
-			for (size_t i = 0; i < argumentIds[id].size(); ++i) {
-				argumentIds[id][i] = getArgumentId(id,i);
-				names = getEntityNames(argumentIds[id][i]);
-			};
-		};
-		for (const size_t id : entityIds)
-			for (size_t i = 0; i < argumentIds[id].size(); ++i)
-				argumentIds[id][i] = getArgumentId(id,i);
-	};
-};
 size_t addEntity() {
 	size_t max_id = 0;
 	for (const auto [ entityid , isArgument , hasArguments ] : ENTITIES)
@@ -678,30 +610,80 @@ size_t addEntity() {
 void addEntityName(const size_t id,const std::string name) {
 	ENTITY_NAMES.emplace_back(id,name);
 };
+void addAttribute(const size_t containerid,const size_t attributeid) {
+	ATTRIBUTES.emplace_back(containerid,attributeid);
+};
+void defineAttributeByName(const size_t containerid,const std::string name) {
+	if (nameDefined(containerid,name)) return;
+	size_t attributeid = addEntity();
+	addAttribute(containerid,attributeid);
+	addEntityName(attributeid,name);
+};
+std::set<size_t> getAttributeIds(const size_t id) {
+	std::set<size_t> attributeids;
+	for (const auto& [ containerid , attributeid ] : ATTRIBUTES)
+		if (id == containerid)
+			attributeids.insert(attributeid);
+	return attributeids;
+};
+bool argumentMatches(const size_t argumentid,const Argument& argument) {
+	
+};
+std::set<size_t> filterids(const std::set<size_t>& attributeids,const ArgumentList& arguments) {
+	std::set<size_t> attrs = attributeids;
+	for (const size_t attributeid : attributeids)
+		if (getNumberOfArguments(attributeid) != arguments.size())
+			attrs.erase(attributeid);
+	std::set<size_t> attrs2 = attrs;
+	for (const size_t attr : attrs2) {
+		for (size_t i = 0; i < arguments.size(); ++i) {
+			if (!argumentMatches(getArgumentId(attr,i),arguments[i])) {
+				attr.erase(attr);
+				break;
+			};
+		};
+	};
+	return attrs;
+};
+std::set<size_t> filterids(const std::set<size_t>& attributeids,const std::set<std::string>& names) {
+	std::set<size_t> attrs = attributeids;
+	for (const size_t attributeid : attributeids) {
+		for (const std::string name : names) {
+			if (ENTITY_NAMES.find(make_tuple(attributeid,name)) == ENTITY_NAMES.end()) {
+				attrs.erase(attributeid);
+				break;
+			};
+		};
+	};
+	return attrs;
+};
+std::set<size_t> filterids(const std::set<size_t>& attributeids,const Identifier& identifier) {
+	std::set<size_t> attrs = attributeids;
+	attrs = filterids(attrs,identifer.names);
+	if (identifier.hasArguments)
+		attrs = filterids(attrs,identifer.arguments);
+	return attrs;
+};
+std::set<size_t> getAttributeIdsByIdentifier(const size_t id,const Identifier& identifier) {
+	return filterids(getAttributeIds(id),identifier);
+};
 void cmd_define(const AST& ast) {
 	if (ast.type == NONE) {
-		std::string name = ast.to_string();
-		if (isName(name) && !defined(CURRENT,name)) {
-			size_t entityid = addEntity();
-			addEntityName(entityid,name);
-		};
+		defineAttributeByName(CURRENT,ast.to_string());
 	} else if (ast.type == BINARY) {
 		if (ast.op[0] == Characters::REFERENCE_DELIMITER) {
-			if (isReference(ast)) {
-				Identifier identifier = ast[ast.size() - 1];
-				AST a = AST(ast.begin(),ast.end() - 1);
-				if (a.size() == 1 && defined(CURRENT,a[0])) {
-					size_t containerId = getAttributeId(CURRENT,a[0]);
-					size_t entityId = addEntity();
-					setAsAttribute(containerId,entityId);
-				} else if (a.size() > 1 && defined(CURRENT,a)) {
-					size_t containerId = getAttributeId(CURRENT,a);
-					size_t entityId = addEntity();
-					setAsAttribute(containerId,entityId);
-				};
+			if (!isReference(ast)) return;
+			std::string name = ast[ast.size() - 1].to_string();
+			Reference reference = ASTtoReference(ast);
+			if (reference.size() == 2) {
+				Identifier identifier = reference[0];
+				defineAttributeByName(getAttributeIdByIdentifier(CURRENT,identifier),name);
+			} else {
+				reference = Reference(reference.begin(),reference.end() - 1);
+				defineAttributeByName(getAttributeIdByReference(CURRENT,reference),name);
 			};
 		} else if (ast.op[0] == Characters::ARGUMENT_REFERENCE_DELIMITER) {
-			// Define attribute with identifier
+			
 		} else if (ast.op[0] == Characters::INHERIT_OPERATOR) {
 			// Define attribute with identifier
 		} else if (ast.op[0] == Characters::BEQUEATH_OPERATOR) {
