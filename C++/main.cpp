@@ -626,10 +626,53 @@ std::set<size_t> getAttributeIds(const size_t id) {
 			attributeids.insert(attributeid);
 	return attributeids;
 };
-bool argumentMatches(const size_t argumentid,const Argument& argument) {
-	
+std::set<size_t> getReturns(const size_t id) {
+	std::set<size_t> returns;
+	for (const auto& [ entityid : returnid ] : RETURNS)
+		if (id == entityid)
+			returns.insert(returnid);
+	return returns;
 };
-std::set<size_t> filterids(const std::set<size_t>& attributeids,const ArgumentList& arguments) {
+std::set<size_t> getParents(const size_t id) {
+	std::set<size_t> parents;
+	for (const auto& [ childid , parentid ] : PARENTS)
+		if (id == childid)
+			parents.insert(parentid);
+	return parents;
+};
+std::set<std::string> getNames(const size_t id) {
+	std::set<std::string> names;
+	for (const auto& [ entityid , name ] : ENTITY_NAMES)
+		if (entityid == id)
+			names.insert(name);
+	return names;
+};
+bool argumentMatches(const size_t argumentid,const Argument& argument) {
+	std::set<std::string> names = getNames(argumentid);
+	if (argument.name != *names.begin()) return false;
+	if (argument.inherits.size() > 0) {
+		std::set<size_t> parents1 = getParents(argumentid);
+		std::set<size_t> parents2;
+		for (const Reference& reference : arguments.inherits) {
+			std::set<size_t> ids = getIdsByReference(argumentid,reference);
+			parents2.insert(ids.begin(),ids.end());
+		};
+		if (!std::includes(parents1.begin(),parents1.end(),parents2.begin(),parents2.end()))
+			return false;
+	};
+	if (argument.returns.size() > 0) {
+		std::set<size_t> returns1 = getReturns(argumentid);
+		std::set<size_t> returns1;
+		for (const Reference& reference : arguments.returns) {
+			std::set<size_t> ids = getIdsByReference(argumentid,reference);
+			returns2.insert(ids.begin(),ids.end());
+		};
+		if (!std::includes(returns1.begin(),returns1.end(),returns2.begin(),returns2.end()))
+			return false;
+	};
+	return true;
+};
+std::set<size_t> filterIdsByArguments(const std::set<size_t>& attributeids,const ArgumentList& arguments) {
 	std::set<size_t> attrs = attributeids;
 	for (const size_t attributeid : attributeids)
 		if (getNumberOfArguments(attributeid) != arguments.size())
@@ -645,7 +688,7 @@ std::set<size_t> filterids(const std::set<size_t>& attributeids,const ArgumentLi
 	};
 	return attrs;
 };
-std::set<size_t> filterids(const std::set<size_t>& attributeids,const std::set<std::string>& names) {
+std::set<size_t> filterIdsByNames(const std::set<size_t>& attributeids,const std::set<std::string>& names) {
 	std::set<size_t> attrs = attributeids;
 	for (const size_t attributeid : attributeids) {
 		for (const std::string name : names) {
@@ -657,15 +700,15 @@ std::set<size_t> filterids(const std::set<size_t>& attributeids,const std::set<s
 	};
 	return attrs;
 };
-std::set<size_t> filterids(const std::set<size_t>& attributeids,const Identifier& identifier) {
+std::set<size_t> filterIdsByIdentifier(const std::set<size_t>& attributeids,const Identifier& identifier) {
 	std::set<size_t> attrs = attributeids;
-	attrs = filterids(attrs,identifer.names);
+	attrs = filterIdsByNames(attrs,identifer.names);
 	if (identifier.hasArguments)
-		attrs = filterids(attrs,identifer.arguments);
+		attrs = filterIdsByArguments(attrs,identifer.arguments);
 	return attrs;
 };
 std::set<size_t> getAttributeIdsByIdentifier(const size_t id,const Identifier& identifier) {
-	return filterids(getAttributeIds(id),identifier);
+	return filterIdsByIdentifier(getAttributeIds(id),identifier);
 };
 void cmd_define(const AST& ast) {
 	if (ast.type == NONE) {
@@ -677,10 +720,14 @@ void cmd_define(const AST& ast) {
 			Reference reference = ASTtoReference(ast);
 			if (reference.size() == 2) {
 				Identifier identifier = reference[0];
-				defineAttributeByName(getAttributeIdByIdentifier(CURRENT,identifier),name);
+				std::set<size_t> ids = getAttributeIdByIdentifier(CURRENT,identifier);
+				if (ids.size() != 1) return;
+				defineAttributeByName(*ids.begin(),name);
 			} else {
 				reference = Reference(reference.begin(),reference.end() - 1);
-				defineAttributeByName(getAttributeIdByReference(CURRENT,reference),name);
+				std::set<size_t> ids = getAttributeIdByReference(CURRENT,reference);
+				if (ids.size() != 1) return;
+				defineAttributeByName(*ids.begin(),name);
 			};
 		} else if (ast.op[0] == Characters::ARGUMENT_REFERENCE_DELIMITER) {
 			
