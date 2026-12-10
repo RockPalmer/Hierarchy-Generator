@@ -60,6 +60,10 @@ std::vector<Argument>::const_iterator ArgumentList::end() const {
 	return values.end();
 };
 
+void ArgumentList::push_back(const Argument& argument) {
+	values.push_back(argument);
+};
+
 std::string ArgumentList::to_string() const {
 	std::string result = "";
 	if (size() > 0) {
@@ -75,12 +79,10 @@ Identifier::Identifier():
 	Identifier("") {};
 Identifier::Identifier(const std::string name):
 	hasArguments(false),
-	names{name},
-	arguments({}) {};
+	names{name} {};
 Identifier::Identifier(const std::set<std::string>& names):
 	hasArguments(false),
-	names(names),
-	arguments({}) {};
+	names(names) {};
 Identifier::Identifier(const std::string name,const ArgumentList& arguments):
 	hasArguments(true),
 	names{name},

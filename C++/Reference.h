@@ -39,6 +39,8 @@ struct ArgumentList {
 	std::vector<Argument>::const_iterator begin() const;
 	std::vector<Argument>::const_iterator end() const;
 
+	void push_back(const Argument& argument);
+
 	std::string to_string() const;
 };
 

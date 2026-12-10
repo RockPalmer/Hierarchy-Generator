@@ -4,7 +4,8 @@
 enum ASTType {
 	NONE,
 	GROUPER,
-	UNARY,
+	LEFT_UNARY,
+	RIGHT_UNARY,
 	BINARY
 };
 

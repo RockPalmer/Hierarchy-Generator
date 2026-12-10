@@ -20,6 +20,7 @@ std::set<Reference> ASTtoIntersection(const AST& ast);
 
 bool isReference(const AST& ast);
 bool isIdentifier(const AST& ast);
+bool isIndex(const AST& ast);
 bool isNameList(const AST& ast);
 bool isName(const AST& ast);
 bool isArgumentList(const AST& ast);

@@ -45,10 +45,13 @@ namespace Characters {
 		ARGUMENT_REFERENCE_DELIMITER,
 		REFERENCE_DELIMITER
 	};
-	const std::vector<std::string> UNOPS = {
+	const std::vector<std::string> LEFT_UNOPS = {
 		LIST_ARGUMENT_OPERATOR,
-		DICT_ARGUMENT_OPERATOR,
-		OPTIONAL_ARGUMENT_OPERATOR
+		DICT_ARGUMENT_OPERATOR
+	};
+	const std::vector<std::string> RIGHT_UNOPS = {
+		OPTIONAL_ARGUMENT_OPERATOR,
+		ARGUMENT_REFERENCE_DELIMITER
 	};
 	const std::vector<std::tuple<std::string,std::string>> GROUPING_SYMBOLS = {
 		{ARGUMENT_LIST_OPEN,ARGUMENT_LIST_CLOSE},
@@ -63,36 +66,49 @@ namespace Characters {
 	};
 	const std::regex NAME_PATTERN1("[a-zA-Z_][a-zA-Z0-9_]*");
 	const std::regex NAME_PATTERN2("[a-zA-Z]");
+	const std::regex INTEGER_PATTERN("0|[1-9][0-9]*");
 	size_t tokenMaxLength() {
 		size_t max_length_token = 0;
-		for (const std::string& binop : BINOPS)
-			if (binop.length() > max_length_token)
-				max_length_token = binop.length();
+		for (const std::string& op : BINOPS)
+			if (op.length() > max_length_token)
+				max_length_token = op.length();
+		for (const std::string& op : LEFT_UNOPS)
+			if (op.length() > max_length_token)
+				max_length_token = op.length();
+		for (const std::string& op : RIGHT_UNOPS)
+			if (op.length() > max_length_token)
+				max_length_token = op.length();
 		for (const auto [ left , right ] : GROUPING_SYMBOLS) {
 			if (left.length() > max_length_token)
 				max_length_token = left.length();
 			if (right.length() > max_length_token)
 				max_length_token = right.length();
 		};
-		for (const std::string& token : SPECIAL_TOKENS)
-			if (token.length() > max_length_token)
-				max_length_token = token.length();
+		for (const std::string& op : SPECIAL_TOKENS)
+			if (op.length() > max_length_token)
+				max_length_token = op.length();
 		return max_length_token;
 	};
 	std::vector<std::string> tokensOfLength(const size_t length) {
 		std::vector<std::string> tokens;
-		for (const std::string& binop : BINOPS)
-			if (binop.length() == length)
-				tokens.push_back(binop);
+		for (const std::string& op : BINOPS)
+			if (op.length() == length)
+				tokens.push_back(op);
+		for (const std::string& op : LEFT_UNOPS)
+			if (op.length() == length)
+				tokens.push_back(op);
+		for (const std::string& op : RIGHT_UNOPS)
+			if (op.length() == length)
+				tokens.push_back(op);
 		for (const auto [ left , right ] : GROUPING_SYMBOLS) {
 			if (left.length() == length)
 				tokens.push_back(left);
 			if (right.length() == length)
 				tokens.push_back(right);
 		};
-		for (const std::string& token : SPECIAL_TOKENS)
-			if (token.length() == length)
-				tokens.push_back(token);
+		for (const std::string& op : SPECIAL_TOKENS)
+			if (op.length() == length)
+				tokens.push_back(op);
 		return tokens;
 	};
 	bool isOpenGrouper(const std::string op) {
@@ -105,8 +121,13 @@ namespace Characters {
 			if (op == close) return true;
 		return false;
 	};
-	bool isUnaryOperator(const std::string op) {
-		for (const std::string value : UNOPS)
+	bool isLeftUnaryOperator(const std::string op) {
+		for (const std::string value : LEFT_UNOPS)
+			if (op == value) return true;
+		return false;
+	};
+	bool isRightUnaryOperator(const std::string op) {
+		for (const std::string value : RIGHT_UNOPS)
 			if (op == value) return true;
 		return false;
 	};
@@ -116,5 +137,9 @@ namespace Characters {
 			std::regex_match(value,match,NAME_PATTERN1) &&
 			std::regex_search(value,match,NAME_PATTERN2)
 		);
+	};
+	bool canBeIndex(const std::string value) {
+		std::smatch match;
+		return std::regex_match(value,match,INTEGER_PATTERN);
 	};
 };

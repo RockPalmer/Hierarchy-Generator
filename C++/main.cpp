@@ -11,114 +11,64 @@
 #include "AST.h"
 #include "Reference.h"
 #include "characters.h"
+#include "conversion_functions.h"
 
-// g++ -o main main.cpp AST.cpp Reference.cpp characters.cpp
+// g++ -o main main.cpp AST.cpp Reference.cpp characters.cpp conversion_functions.cpp
 
 size_t TOP = 0;
-
+size_t itera = 0;
 size_t CURRENT = TOP;
 
-std::vector<std::tuple<size_t,bool,bool>> ENTITIES = {
-	{0,false,false}
+std::vector<std::tuple<size_t,bool>> ENTITIES = {
+	{0,false}
 };
 std::vector<std::tuple<size_t,std::string>> ENTITY_NAMES = {
 	make_tuple(0,Characters::TOP_REFERENCE)
 };
-std::vector<std::tuple<size_t,std::string>> DEFAULT_VALUES;
 std::vector<std::tuple<size_t,size_t>> PARENTS;
 std::vector<std::tuple<size_t,size_t>> RETURNS;
-std::vector<std::tuple<size_t,size_t>> ATTRIBUTES;
+std::vector<std::tuple<size_t,size_t,size_t>> ATTRIBUTES;
 std::vector<std::tuple<size_t,size_t,size_t>> ARGUMENTS;
 
-int main();
 AST parse(const AST& ast);
-AST parseGroupers(const AST& tokens);
-AST tokenize(const AST& ast);
 AST parseBinary(const AST& ast,const size_t index);
-AST parseUnary(const AST& ast);
+AST parseGroupers(const AST& tokens);
 AST parseNoSpace(const AST& ast);
+AST parseUnary(const AST& ast);
 AST squash(const AST& ast);
-bool containsObject(const AST& ast);
-bool isReference(const AST& ast);
-bool isIdentifier(const AST& ast);
-bool isArgumentList(const AST& ast);
-bool isArgument(const AST& ast);
-bool isNonInheritingArgument(const AST& ast);
-bool isNonInstanceArgument(const AST& ast);
-bool isUnion(const AST& ast);
-bool isIntersection(const AST& ast);
+AST tokenize(const AST& ast);
+bool argumentMatches(const size_t argumentid,const Argument& argument);
+bool endsWithObject(const AST& ast);
 bool isObject(const AST& value);
-bool isNameList(const AST& ast);
-bool isName(const AST& ast);
+bool startsWithObject(const AST& ast);
+int main();
+size_t addEntity();
+size_t getNumberOfArguments(const size_t id);
+size_t getNumberOfAttributes(const size_t id);
+std::set<size_t> filterIdsByArguments(const std::set<size_t>& attributeids,const ArgumentList& arguments);
+std::set<size_t> filterIdsByIdentifier(const std::set<size_t>& attributeids,const Identifier& identifier);
+std::set<size_t> filterIdsByNames(const std::set<size_t>& attributeids,const std::set<std::string>& names);
+std::set<size_t> getAttributeIds(const size_t id);
+std::set<size_t> getAttributeIdsByIdentifier(const size_t id,const Identifier& identifier);
+std::set<size_t> getAttributeIdsByReference(const size_t id,const Reference& reference);
+std::set<size_t> getParents(const size_t id);
+std::set<size_t> getReturns(const size_t id);
+std::set<std::string> getNames(const size_t id);
 std::string ltrim(const std::string value);
 std::string rtrim(const std::string value);
 std::string trim(const std::string value);
 std::string uppercase(const std::string value);
-void handleCommand(const std::string value);
 void addEntityName(const size_t id,const std::string name);
+void addAttribute(const size_t containerid,const size_t attributeid);
 void cmd_define(const AST& ast);
-size_t addEntity();
+void defineAttributeByName(const size_t containerid,const std::string name);
+void dn();
+void errorMessage(const std::string value);
+void handleCommand(const std::string value);
+void prt(std::string value);
+void up();
 //------------------------------------------------------------------------------
-size_t itera = 0;
-void prt(std::string value) {
-	std::string result = "";
-	for (size_t i = 0; i < itera; ++i) result += "  ";
-	std::cout << result + value << std::endl;
-};
-void up() {
-	++itera;
-};
-void dn() {
-	--itera;
-};
-AST tokenize(const AST& ast) {
-	std::string str = ast.to_string();
-	std::vector<AST> a;
-	std::string item = "";
-	std::vector<std::string> tokens;
-	size_t max_length_token = Characters::tokenMaxLength();
-	size_t index = std::string::npos;
-	for (size_t i = 0; i < str.length(); ++i) {
-		switch (str[i]) {
-			case '\t':
-			case '\n':
-			case ' ':
-				if (item.length() > 0)
-					a.push_back(AST(item));
-				item = "";
-				break;
-			default:
-				for (size_t j = max_length_token; j > 0; --j) {
-					tokens = Characters::tokensOfLength(j);
-					for (const std::string& token : tokens) {
-						if (str.substr(i,j) == token) {
-							index = j;
-							break;
-						};
-					};
-					if (index != std::string::npos)
-						break;
-				};
-				if (index == std::string::npos)
-					item += str[i];
-				else {
-					if (item.length() > 0)
-						a.push_back(AST(item));
-					item = "";
-					a.push_back(AST(str.substr(i,index)));
-					index = std::string::npos;
-				};
-				break;
-		};
-	};
-	if (item.length() > 0) {
-		a.push_back(AST(item));
-	};
-	if (a.size() == 1) {
-		return AST(a[0].to_string());
-	};
-	return AST(a);
-};
+
 AST parse(const AST& ast) {
 	AST a = tokenize(ast);
 	a = parseGroupers(a);
@@ -126,20 +76,39 @@ AST parse(const AST& ast) {
 	a = squash(a);
 	return a;
 };
-bool containsObject(const AST& ast) {
-	for (const AST& a : ast) if (isObject(a)) return true;
-	return false;
-};
-bool isObject(const AST& value) {
-	std::string str = value.to_string();
-	std::smatch match;
-	for (const std::string& token : Characters::SPECIAL_TOKENS)
-		if (token == str)
-			return true;
-	return (
-		std::regex_match(str,match,Characters::NAME_PATTERN1) && std::regex_search(str,match,Characters::NAME_PATTERN2) ||
-		value.type == GROUPER
-	);
+AST parseBinary(const AST& ast,const size_t index) {
+	if (index >= Characters::BINOPS.size()) {
+		return parseNoSpace(ast);
+	};
+	for (size_t idx = index; idx < Characters::BINOPS.size(); ++idx) {
+		for (size_t i = 0; i < ast.size(); ++i) {
+			if (
+				ast[i].to_string() == Characters::BINOPS[idx] &&
+				i > 0 &&
+				i < ast.size() - 1 &&
+				endsWithObject(AST(ast.begin(),ast.begin() + i)) &&
+				startsWithObject(AST(ast.begin() + i + 1,ast.end()))
+			) {
+				std::vector<AST> args;
+				if (i == 1) {
+					args.push_back(parseBinary(ast[0],idx));
+				} else {
+					args.push_back(parseBinary(AST(ast.begin(),ast.begin() + i),idx));
+				};
+				if (i == ast.size() - 2) {
+					args.push_back(parseBinary(ast[i + 1],idx));
+				} else {
+					args.push_back(parseBinary(AST(ast.begin() + i + 1,ast.end()),idx));
+				};
+				return parseNoSpace(AST(
+					BINARY,
+					args,
+					{ast[i].to_string()}
+				));
+			};
+		};
+	};
+	return parseNoSpace(ast);
 };
 AST parseGroupers(const AST& tokens) {
 	AST arguments = tokens;
@@ -199,62 +168,6 @@ AST parseGroupers(const AST& tokens) {
 	};
 	return AST(arguments);
 };
-AST parseBinary(const AST& ast,const size_t index) {
-	if (index >= Characters::BINOPS.size()) {
-		return parseNoSpace(ast);
-	};
-	for (size_t idx = index; idx < Characters::BINOPS.size(); ++idx) {
-		for (size_t i = 0; i < ast.size(); ++i) {
-			if (
-				ast[i].to_string() == Characters::BINOPS[idx] &&
-				i > 0 &&
-				i < ast.size() - 1 &&
-				containsObject(AST(ast.begin(),ast.begin() + i)) &&
-				containsObject(AST(ast.begin() + i + 1,ast.end()))
-			) {
-				std::vector<AST> args;
-				if (i == 1) {
-					args.push_back(parseBinary(ast[0],idx));
-				} else {
-					args.push_back(parseBinary(AST(ast.begin(),ast.begin() + i),idx));
-				};
-				if (i == ast.size() - 2) {
-					args.push_back(parseBinary(ast[i + 1],idx));
-				} else {
-					args.push_back(parseBinary(AST(ast.begin() + i + 1,ast.end()),idx));
-				};
-				return parseNoSpace(AST(
-					BINARY,
-					args,
-					{ast[i].to_string()}
-				));
-			};
-		};
-	};
-	return parseNoSpace(ast);
-};
-AST parseUnary(const AST& ast) {
-	for (size_t i = 0; i < ast.size(); ++i) {
-		if (
-			Characters::isUnaryOperator(ast[i].to_string()) &&
-			i < ast.size() - 1 &&
-			containsObject(AST(ast.begin() + i + 1,ast.end()))
-		) {
-			std::vector<AST> args;
-			if (i == ast.size() - 2) {
-				args.push_back(parseUnary(ast[i + 1]));
-			} else {
-				args.push_back(parseUnary(AST(ast.begin() + i + 1,ast.end())));
-			};
-			return AST(
-				UNARY,
-				args,
-				{ast[i].to_string()}
-			);
-		};
-	};
-	return ast;
-};
 AST parseNoSpace(const AST& ast) {
 	AST a;
 	std::vector<AST> args;
@@ -272,8 +185,8 @@ AST parseNoSpace(const AST& ast) {
 			if (ast.size() > 2) {
 				for (size_t i = 1; i < ast.size(); ++i) {
 					if (
-						containsObject(AST(ast.begin(),ast.begin() + i)) &&
-						containsObject(AST(ast.begin() + i,ast.end()))
+						endsWithObject(AST(ast.begin(),ast.begin() + i)) &&
+						startsWithObject(AST(ast.begin() + i,ast.end()))
 					) {
 						if (i == 1) {
 							args.push_back(parseNoSpace(ast[0]));
@@ -297,11 +210,50 @@ AST parseNoSpace(const AST& ast) {
 	};
 	return ast;
 };
+AST parseUnary(const AST& ast) {
+	for (size_t i = 0; i < ast.size(); ++i) {
+		if (
+			Characters::isLeftUnaryOperator(ast[i].to_string()) &&
+			i < ast.size() - 1 &&
+			startsWithObject(AST(ast.begin() + i + 1,ast.end()))
+		) {
+			std::vector<AST> args;
+			if (i == ast.size() - 2) {
+				args.push_back(parseUnary(ast[i + 1]));
+			} else {
+				args.push_back(parseUnary(AST(ast.begin() + i + 1,ast.end())));
+			};
+			return AST(
+				LEFT_UNARY,
+				args,
+				{ast[i].to_string()}
+			);
+		} else if (
+			Characters::isRightUnaryOperator(ast[i].to_string()) &&
+			i > 0 &&
+			endsWithObject(AST(ast.begin(),ast.begin() + i))
+		) {
+			std::vector<AST> args;
+			if (i == ast.size() - 1) {
+				args.push_back(parseUnary(ast[i - 1]));
+			} else {
+				args.push_back(parseUnary(AST(ast.begin(),ast.begin() + i)));
+			};
+			return AST(
+				RIGHT_UNARY,
+				args,
+				{ast[i].to_string()}
+			);
+		};
+	};
+	return ast;
+};
 AST squash(const AST& ast) {
 	std::vector<AST> args1,args2;
 	switch (ast.type) {
 		case NONE: return ast;
-		case UNARY:
+		case LEFT_UNARY:
+		case RIGHT_UNARY:
 			return AST(
 				ast.type,
 				{squash(ast[0])},
@@ -360,6 +312,204 @@ AST squash(const AST& ast) {
 	};
 	return ast;
 };
+AST tokenize(const AST& ast) {
+	std::string str = ast.to_string();
+	std::vector<AST> a;
+	std::string item = "";
+	std::vector<std::string> tokens;
+	size_t max_length_token = Characters::tokenMaxLength();
+	size_t index = std::string::npos;
+	for (size_t i = 0; i < str.length(); ++i) {
+		switch (str[i]) {
+			case '\t':
+			case '\n':
+			case ' ':
+				if (item.length() > 0)
+					a.push_back(AST(item));
+				item = "";
+				break;
+			default:
+				for (size_t j = max_length_token; j > 0; --j) {
+					tokens = Characters::tokensOfLength(j);
+					for (const std::string& token : tokens) {
+						if (str.substr(i,j) == token) {
+							index = j;
+							break;
+						};
+					};
+					if (index != std::string::npos)
+						break;
+				};
+				if (index == std::string::npos)
+					item += str[i];
+				else {
+					if (item.length() > 0)
+						a.push_back(AST(item));
+					item = "";
+					a.push_back(AST(str.substr(i,index)));
+					index = std::string::npos;
+				};
+				break;
+		};
+	};
+	if (item.length() > 0) {
+		a.push_back(AST(item));
+	};
+	if (a.size() == 1) {
+		return AST(a[0].to_string());
+	};
+	return AST(a);
+};
+bool argumentMatches(const size_t argumentid,const Argument& argument) {
+	std::set<std::string> names = getNames(argumentid);
+	if (argument.name != *names.begin()) return false;
+	if (argument.inherits.size() > 0) {
+		std::set<size_t> parents1 = getParents(argumentid);
+		std::set<size_t> parents2;
+		for (const Reference& reference : argument.inherits) {
+			std::set<size_t> ids = getAttributeIdsByReference(argumentid,reference);
+			parents2.insert(ids.begin(),ids.end());
+		};
+		if (!std::includes(parents1.begin(),parents1.end(),parents2.begin(),parents2.end()))
+			return false;
+	};
+	if (argument.returns.size() > 0) {
+		std::set<size_t> returns1 = getReturns(argumentid);
+		std::set<size_t> returns2;
+		for (const Reference& reference : argument.returns) {
+			std::set<size_t> ids = getAttributeIdsByReference(argumentid,reference);
+			returns2.insert(ids.begin(),ids.end());
+		};
+		if (!std::includes(returns1.begin(),returns1.end(),returns2.begin(),returns2.end()))
+			return false;
+	};
+	return true;
+};
+bool endsWithObject(const AST& ast) {
+	if (isObject(ast)) return true;
+	if (ast.size() == 0) return false;
+	return startsWithObject(ast[ast.size() - 1]);
+};
+bool isObject(const AST& value) {
+	std::string str = value.to_string();
+	std::smatch match;
+	for (const std::string& token : Characters::SPECIAL_TOKENS)
+		if (token == str)
+			return true;
+	return (
+		std::regex_match(str,match,Characters::NAME_PATTERN1) && std::regex_search(str,match,Characters::NAME_PATTERN2) ||
+		value.type == GROUPER
+	);
+};
+bool startsWithObject(const AST& ast) {
+	if (isObject(ast)) return true;
+	if (ast.size() == 0) return false;
+	return startsWithObject(ast[0]);
+};
+int main() {
+	std::cout << parse(AST("type1: type2? = {} < type3!")).repr() << std::endl;
+};
+size_t addEntity() {
+	size_t max_id = 0;
+	for (const auto [ entityid , hasArguments ] : ENTITIES)
+		if (entityid > max_id)
+			max_id = entityid + 1;
+	ENTITIES.emplace_back(max_id,false,false);
+	return max_id;
+};
+size_t getNumberOfArguments(const size_t id) {
+	size_t max_v = 0;
+	for (const auto& [ parentid , argumentid , index ] : ARGUMENTS)
+		if (max_v <= index) max_v = index + 1;
+	return max_v;
+};
+size_t getNumberOfAttributes(const size_t id) {
+	size_t max_v = 0;
+	for (const auto& [ parentid , attributeid , index ] : ATTRIBUTES)
+		if (max_v <= index) max_v = index + 1;
+	return max_v;
+};
+std::set<size_t> filterIdsByArguments(const std::set<size_t>& attributeids,const ArgumentList& arguments) {
+	std::set<size_t> attrs = attributeids;
+	for (const size_t attributeid : attributeids)
+		if (getNumberOfArguments(attributeid) != arguments.size())
+			attrs.erase(attributeid);
+	std::set<size_t> attrs2 = attrs;
+	for (const size_t attr : attrs2) {
+		for (size_t i = 0; i < arguments.size(); ++i) {
+			if (!argumentMatches(getArgumentId(attr,i),arguments[i])) {
+				attr.erase(attr);
+				break;
+			};
+		};
+	};
+	return attrs;
+};
+std::set<size_t> filterIdsByIdentifier(const std::set<size_t>& attributeids,const Identifier& identifier) {
+	std::set<size_t> attrs = attributeids;
+	attrs = filterIdsByNames(attrs,identifer.names);
+	if (identifier.hasArguments)
+		attrs = filterIdsByArguments(attrs,identifer.arguments);
+	return attrs;
+};
+std::set<size_t> filterIdsByNames(const std::set<size_t>& attributeids,const std::set<std::string>& names) {
+	std::set<size_t> attrs = attributeids;
+	for (const size_t attributeid : attributeids) {
+		for (const std::string name : names) {
+			if (ENTITY_NAMES.find(make_tuple(attributeid,name)) == ENTITY_NAMES.end()) {
+				attrs.erase(attributeid);
+				break;
+			};
+		};
+	};
+	return attrs;
+};
+std::vector<size_t> getAttributeIds(const size_t id) {
+	size_t num = getNumberOfAttributes(id);
+	std::vector<size_t> attributeids(num);
+	for (size_t i = 0; i < num; ++i)
+		attributeids[i] = getAttributeIdAt(id,index);
+	return attributeids;
+};
+std::set<size_t> getAttributeIdsByIdentifier(const size_t id,const Identifier& identifier) {
+	return filterIdsByIdentifier(getAttributeIds(id),identifier);
+};
+std::set<size_t> getAttributeIdsByReference(const size_t id,const Reference& reference) {
+	std::set<size_t> ids = getAttributeIdsByIdentifier(id,reference[0]);
+	if (reference.size() == 1) return ids;
+	for (size_t i = 1; i < reference.size(); ++i) {
+		std::set<size_t> ids2;
+		for (const size_t j : ids)
+			for (const size_t idx : getAttributeIdsByIdentifier(j,reference[i]))
+				ids2.insert(idx);
+		ids = ids2;
+	};
+	return ids;
+};
+size_t getNumberOfArguments(const size_t id) {
+	for (const auto& [])
+};
+std::set<size_t> getParents(const size_t id) {
+	std::set<size_t> parents;
+	for (const auto& [ childid , parentid ] : PARENTS)
+		if (id == childid)
+			parents.insert(parentid);
+	return parents;
+};
+std::set<size_t> getReturns(const size_t id) {
+	std::set<size_t> returns;
+	for (const auto& [ entityid : returnid ] : RETURNS)
+		if (id == entityid)
+			returns.insert(returnid);
+	return returns;
+};
+std::set<std::string> getNames(const size_t id) {
+	std::set<std::string> names;
+	for (const auto& [ entityid , name ] : ENTITY_NAMES)
+		if (entityid == id)
+			names.insert(name);
+	return names;
+};
 std::string ltrim(const std::string value) {
 	size_t index = 0;
 	for (; index < value.length(); ++index) {
@@ -384,349 +534,38 @@ std::string uppercase(const std::string value) {
 	};
 	return result;
 };
-void handleCommand(const std::string value) {
-	std::string command,arguments,line = trim(value);
-	size_t index = 0;
-	for (; index < line.length(); ++index) {
-		if (std::isspace(line[index])) break;
-	};
-	command = trim(line.substr(0,index));	
-	arguments = trim(line.substr(index));
-};
-//--------------------------------------------------------------------
-bool isReference(const AST& ast) {
-	if (isIdentifier(ast)) return true;
-	if (
-		ast.type == GROUPER &&
-		ast.size() > 0 &&
-		ast.op.size() == 2 &&
-		ast.op[0] == Characters::GENERAL_OPEN &&
-		ast.op[1] == Characters::GENERAL_CLOSE
-	) return isReference(ast[0]);
-	if (ast.type != BINARY || ast.size() < 2 || ast.op.size() != 1) return false;
-	if (ast.op[0] == Characters::REFERENCE_DELIMITER) {
-		for (const AST& a : ast) if (!isIdentifier(a)) return false;
-		return true;
-	};
-	if (ast.op[0] == Characters::ARGUMENT_REFERENCE_DELIMITER && ast.size() == 2) return isReference(ast[0]) && isIdentifier(ast[1]);
-	return false;
-};
-bool isIdentifier(const AST& ast) {
-	if (isNameList(ast)) return true;
-	if (
-		ast.type == GROUPER &&
-		ast.size() > 0 &&
-		ast.op.size() == 2 &&
-		ast.op[0] == Characters::GENERAL_OPEN &&
-		ast.op[1] == Characters::GENERAL_CLOSE
-	) return isIdentifier(ast[0]);
-	return (
-		ast.type == BINARY &&
-		ast.op.size() == 1 &&
-		ast.size() == 2 &&
-		ast.op[0] == Characters::ARGUMENT_OPERATOR &&
-		isNameList(ast[0]) &&
-		isArgumentList(ast[1])
-	);
-};
-bool isNameList(const AST& ast) {
-	if (isName(ast)) return true;
-	if (ast.type == GROUPER && ast.op[0] == Characters::GENERAL_OPEN && ast.op[1] == Characters::GENERAL_OPEN) return isNameList(ast[0]);
-	if (ast.type != BINARY || ast.op[0] != Characters::GENERAL_DELIMITER) return false;
-	for (const AST& a : ast) if (!isName(a)) return false;
-	return true;
-};
-bool isName(const AST& ast) {
-	if (ast.type == NONE) return Characters::isName(ast.to_string())
-	if (
-		ast.type == GROUPER &&
-		ast.size() == 1 &&
-		ast.op.size() == 2 &&
-		ast.op[0] == Characters::GENERAL_OPEN &&
-		ast.op[0] == Characters::GENERAL_CLOSE
-	) return isName(ast[0]);
-	return false;
-};
-bool isArgumentList(const AST& ast) {
-	if (ast.type != GROUPER || ast.op[0] != Characters::ARGUMENT_LIST_OPEN || ast.op[1] != Characters::ARGUMENT_LIST_CLOSE) return false;
-	if (ast.size() == 0 || isArgument(ast[0])) return true;
-	if (ast[0].type == GROUPER) return isArgumentList(ast[0]);
-	if (ast[0].type == BINARY && ast.op[0] == Characters::GENERAL_DELIMITER) {
-		for (const AST& a : ast) if (!isArgument(a)) return false;
-		return true;
-	};
-	return false;
-};
-bool isArgument(const AST& ast) {
-	if (isNonInheritingArgument(ast)) return true;
-	if (ast.type == NONE) return ast.to_string() == Characters::POSITIONAL_DELIMITER || ast.to_string() == Characters::KEYWORD_DELIMITER;
-	if (ast.type == BINARY || ast.size() == 2 && ast.op[0] == Characters::INHERIT_OPERATOR) return (
-		isNonInheritingArgument(ast[0]) && (
-			isIntersection(ast[1]) ||
-			isReference(ast[1])
-		)
-	);
-	return false;
-};
-bool isNonInheritingArgument(const AST& ast) {
-	if (isNonInstanceArgument(ast)) return true;
-	if (ast.type == BINARY && ast.size() == 2 && ast.op[0] == Characters::INSTANCE_OPERATOR) return (
-		isNonInstanceArgument(ast[0]) && (
-			isUnion(ast[1]) ||
-			isReference(ast[1])
-		)
-	);
-	return false;
-};
-bool isNonInstanceArgument(const AST& ast) {
-	return (
-		ast.type == NONE && Characters::isName(ast) ||
-		ast.type == UNARY && Characters::isName(ast[0])
-	);
-};
-bool isUnion(const AST& ast) {
-	if (ast.type != BINARY || ast.op[0] != Characters::UNION_OPERATOR) return false;
-	for (const AST& a : ast) if (!isReference(a)) return false;
-	return true;
-};
-bool isIntersection(const AST& ast) {
-	if (ast.type != BINARY || ast.op[0] != Characters::INTERSECTION_OPERATOR) return false;
-	for (const AST& a : ast) if (!isReference(a)) return false;
-	return true;
-};
-Reference ASTtoReference(const AST& ast) {
-	if (isIdentifier(ast)) return Reference(ASTtoIdentifier(ast));
-	if (
-		ast.type == GROUPER &&
-		ast.size() > 0 &&
-		ast.op.size() == 2 &&
-		ast.op[0] == Characters::GENERAL_OPEN &&
-		ast.op[1] == Characters::GENERAL_CLOSE
-	) return ASTtoReference(ast[0]);
-	if (ast.op[0] == Characters::REFERENCE_DELIMITER) {
-		Reference ref;
-		for (const AST& a : ast) ref.push_back(ASTtoIdentifier(a));
-		return ref;
-	};
-	return Reference(ASTtoReference(ast[0]),ASTtoIdentifier(ast[1]));
-};
-Identifier ASTtoIdentifier(const AST& ast) {
-	if (isNameList(ast))
-		return Identifier(ASTtoNameList(ast));
-	if (
-		ast.type == GROUPER &&
-		ast.size() > 0 &&
-		ast.op.size() == 2 &&
-		ast.op[0] == Characters::GENERAL_OPEN &&
-		ast.op[1] == Characters::GENERAL_CLOSE
-	) return ASTtoIdentifier(ast[0]);
-	return Identifier(
-		ASTtoNameList(ast[0]),
-		ASTtoArgumentList(ast[1])
-	);
-};
-std::vector<std::string> ASTtoNameList(const AST& ast) {
-	if (isName(ast))
-		return {ASTtoName(ast)};
-	if (ast.type == GROUPER && ast.op[0] == Characters::GENERAL_OPEN && ast.op[1] == Characters::GENERAL_OPEN)
-		return ASTtoNameList(ast[0]);
-	std::vector<std::string> values(ast.size(),"");
-	for (size_t i = 0; i < values.size(); ++i)
-		values[i] = ASTtoName(a);
-	return values;
-};
-std::string ASTtoName(const AST& ast) {
-	if (ast.type == NONE)
-		return ast.to_string();
-	return ASTtoName(ast[0]);
-};
-ArgumentList ASTtoArgumentList(const AST& ast) {
-	if (ast.size() == 0)
-		return ArgumentList();
-	if (isArgument(ast[0]))
-		return ArgumentList(ASTtoArgument(ast[0]));
-	if (ast[0].type == GROUPER)
-		return ASTtoArgumentList(ast[0]);
-	ArgumentList arguments;
-	for (const AST& a : ast)
-		arguments.push_back(ASTtoArgument(a));
-	return arguments;
-};
-Argument ASTtoArgument(const AST& ast) {
-	if (isNonInheritingArgument(ast))
-		return ASTtoNonInheritingArgument(ast);
-	if (ast.type == NONE)
-		return Argument(ast.to_string());
-	Argument argument = ASTtoNonInheritingArgument(ast[0]);
-	std::set<Reference> references;
-	if (isIntersection(ast[1]))
-		references = ASTtoIntersection(ast[1]);
-	else
-		references.insert(ASTtoReference(ast[1]));
-	return Argument(
-		argument.name,
-		argument.returns,
-		references
-	);
-};
-Argument ASTtoNonInheritingArgument(const AST& ast) {
-	if (isNonInstanceArgument(ast))
-		return ASTtoNonInstanceArgument(ast);
-	Argument argument = ASTtoNonInstanceArgument(ast[0]);
-	std::set<Reference> references;
-	if (isUnion(ast[1]))
-		references = ASTtoUnion(ast[1]);
-	else
-		references.insert(ASTtoReference(ast[1]));
-	return Argument(
-		argument.name,
-		references,
-		{}
-	);
-};
-Argument ASTtoNonInstanceArgument(const AST& ast) {
-	return Argument(ast.to_string());
-};
-std::set<Reference> ASTtoUnion(const AST& ast) {
-	std::set<Reference> values;
-	for (const AST& a : ast)
-		values.insert(ASTtoReference(a));
-	return values;
-};
-std::set<Reference> ASTtoIntersection(const AST& ast) {
-	std::set<Reference> values;
-	for (const AST& a : ast)
-		values.insert(ASTtoReference(a));
-	return values;
-};
-size_t addEntity() {
-	size_t max_id = 0;
-	for (const auto [ entityid , isArgument , hasArguments ] : ENTITIES)
-		if (entityid > max_id)
-			max_id = entityid + 1;
-	ENTITIES.emplace_back(max_id,false,false);
-	return max_id;
-};
 void addEntityName(const size_t id,const std::string name) {
 	ENTITY_NAMES.emplace_back(id,name);
 };
 void addAttribute(const size_t containerid,const size_t attributeid) {
 	ATTRIBUTES.emplace_back(containerid,attributeid);
 };
-void defineAttributeByName(const size_t containerid,const std::string name) {
-	if (nameDefined(containerid,name)) return;
-	size_t attributeid = addEntity();
-	addAttribute(containerid,attributeid);
-	addEntityName(attributeid,name);
-};
-std::set<size_t> getAttributeIds(const size_t id) {
-	std::set<size_t> attributeids;
-	for (const auto& [ containerid , attributeid ] : ATTRIBUTES)
-		if (id == containerid)
-			attributeids.insert(attributeid);
-	return attributeids;
-};
-std::set<size_t> getReturns(const size_t id) {
-	std::set<size_t> returns;
-	for (const auto& [ entityid : returnid ] : RETURNS)
-		if (id == entityid)
-			returns.insert(returnid);
-	return returns;
-};
-std::set<size_t> getParents(const size_t id) {
-	std::set<size_t> parents;
-	for (const auto& [ childid , parentid ] : PARENTS)
-		if (id == childid)
-			parents.insert(parentid);
-	return parents;
-};
-std::set<std::string> getNames(const size_t id) {
-	std::set<std::string> names;
-	for (const auto& [ entityid , name ] : ENTITY_NAMES)
-		if (entityid == id)
-			names.insert(name);
-	return names;
-};
-bool argumentMatches(const size_t argumentid,const Argument& argument) {
-	std::set<std::string> names = getNames(argumentid);
-	if (argument.name != *names.begin()) return false;
-	if (argument.inherits.size() > 0) {
-		std::set<size_t> parents1 = getParents(argumentid);
-		std::set<size_t> parents2;
-		for (const Reference& reference : arguments.inherits) {
-			std::set<size_t> ids = getIdsByReference(argumentid,reference);
-			parents2.insert(ids.begin(),ids.end());
-		};
-		if (!std::includes(parents1.begin(),parents1.end(),parents2.begin(),parents2.end()))
-			return false;
-	};
-	if (argument.returns.size() > 0) {
-		std::set<size_t> returns1 = getReturns(argumentid);
-		std::set<size_t> returns1;
-		for (const Reference& reference : arguments.returns) {
-			std::set<size_t> ids = getIdsByReference(argumentid,reference);
-			returns2.insert(ids.begin(),ids.end());
-		};
-		if (!std::includes(returns1.begin(),returns1.end(),returns2.begin(),returns2.end()))
-			return false;
-	};
-	return true;
-};
-std::set<size_t> filterIdsByArguments(const std::set<size_t>& attributeids,const ArgumentList& arguments) {
-	std::set<size_t> attrs = attributeids;
-	for (const size_t attributeid : attributeids)
-		if (getNumberOfArguments(attributeid) != arguments.size())
-			attrs.erase(attributeid);
-	std::set<size_t> attrs2 = attrs;
-	for (const size_t attr : attrs2) {
-		for (size_t i = 0; i < arguments.size(); ++i) {
-			if (!argumentMatches(getArgumentId(attr,i),arguments[i])) {
-				attr.erase(attr);
-				break;
-			};
-		};
-	};
-	return attrs;
-};
-std::set<size_t> filterIdsByNames(const std::set<size_t>& attributeids,const std::set<std::string>& names) {
-	std::set<size_t> attrs = attributeids;
-	for (const size_t attributeid : attributeids) {
-		for (const std::string name : names) {
-			if (ENTITY_NAMES.find(make_tuple(attributeid,name)) == ENTITY_NAMES.end()) {
-				attrs.erase(attributeid);
-				break;
-			};
-		};
-	};
-	return attrs;
-};
-std::set<size_t> filterIdsByIdentifier(const std::set<size_t>& attributeids,const Identifier& identifier) {
-	std::set<size_t> attrs = attributeids;
-	attrs = filterIdsByNames(attrs,identifer.names);
-	if (identifier.hasArguments)
-		attrs = filterIdsByArguments(attrs,identifer.arguments);
-	return attrs;
-};
-std::set<size_t> getAttributeIdsByIdentifier(const size_t id,const Identifier& identifier) {
-	return filterIdsByIdentifier(getAttributeIds(id),identifier);
-};
 void cmd_define(const AST& ast) {
 	if (ast.type == NONE) {
 		defineAttributeByName(CURRENT,ast.to_string());
 	} else if (ast.type == BINARY) {
 		if (ast.op[0] == Characters::REFERENCE_DELIMITER) {
-			if (!isReference(ast)) return;
+			if (!isReference(ast)) {
+				errorMessage("");
+				return;
+			};
 			std::string name = ast[ast.size() - 1].to_string();
 			Reference reference = ASTtoReference(ast);
 			if (reference.size() == 2) {
 				Identifier identifier = reference[0];
 				std::set<size_t> ids = getAttributeIdByIdentifier(CURRENT,identifier);
-				if (ids.size() != 1) return;
+				if (ids.size() != 1) {
+					errorMessage("");
+					return;
+				};
 				defineAttributeByName(*ids.begin(),name);
 			} else {
 				reference = Reference(reference.begin(),reference.end() - 1);
-				std::set<size_t> ids = getAttributeIdByReference(CURRENT,reference);
-				if (ids.size() != 1) return;
+				std::set<size_t> ids = getAttributeIdsByReference(CURRENT,reference);
+				if (ids.size() != 1) {
+					errorMessage("");
+					return;
+				};
 				defineAttributeByName(*ids.begin(),name);
 			};
 		} else if (ast.op[0] == Characters::ARGUMENT_REFERENCE_DELIMITER) {
@@ -746,179 +585,33 @@ void cmd_define(const AST& ast) {
 		};
 	};
 };
-int main() {
-	std::cout << parse(AST("type1: type2 = {} < type3")).repr() << std::endl;
+void defineAttributeByName(const size_t containerid,const std::string name) {
+	if (nameDefined(containerid,name)) return;
+	size_t attributeid = addEntity();
+	addAttribute(containerid,attributeid);
+	addEntityName(attributeid,name);
 };
-/*
-bool hasArguments(const size_t id) {
-	for (const auto& [ entityid , isArgument , hasArguments ] : ENTITIES)
-		if (id == entityid)
-			return hasArguments;
-	return false;
+void dn() {
+	--itera;
 };
-std::set<std::string> getNames(const size_t id) {
-	std::set<std::string> names;
-	for (const auto& [ entityid , name ] : ENTITY_NAMES)
-		if (id == entityid)
-			names.insert(name);
-	return names;
+void errorMessage(const std::string value) {
+	std::cout << "ERROR: " << value << "\n";
 };
-size_t getMaxIndex(const size_t id) {
-	size_t max_v = 0;
-	for (const auto& [ entityid , argumentid , index ] : ARGUMENTS)
-		if (max_v < index)
-			max_v = index;
-	return max_v;
-};
-size_t getArgumentIdAt(const size_t id,const size_t index) {
-	for (const auto& [ entityid , argumentid , idx ] : ARGUMENTS)
-		if (entityid == id && idx == index)
-			return argumentid;
-	return std::string::npos;
-};
-std::string getName(const size_t id) {
-	for (const auto& [ entityid , name ] : ENTITY_NAMES)
-		if (entityid == id)
-			return name;
-	return "";
-};
-Reference getReference(const size_t id) {
-	std::vector<Identifier> values = {
-		getIdentifier(id)
+void handleCommand(const std::string value) {
+	std::string command,arguments,line = trim(value);
+	size_t index = 0;
+	for (; index < line.length(); ++index) {
+		if (std::isspace(line[index])) break;
 	};
-	if (hasContainer(id)) {
-		size_t containerid = getContainerId(id);
-		if (containerid == 0) {
-			return Reference(values);
-		};
-		Reference ref = getReference(containerid);
-		ref.push_back(values[0]);
-		return ref;
-	};
-	return Reference(values);
+	command = trim(line.substr(0,index));	
+	arguments = trim(line.substr(index));
 };
-std::set<Reference> getReturnValues(const size_t id) {
-	std::set<Reference> returnValues;
-	for (const auto& [ parentid , childid ] : RETURNS)
-		if (parentid == id)
-			returnValues.insert(getReference(childid));
-	return returnValues;
+void prt(std::string value) {
+	std::string result = "";
+	for (size_t i = 0; i < itera; ++i) result += "  ";
+	std::cout << result + value << std::endl;
 };
-std::set<Reference> getParents(const size_t id) {
-	std::set<Reference> parents;
-	for (const auto& [ childid , parentid ] : RETURNS)
-		if (childid == id)
-			parents.insert(getReference(parentid));
-	return parents;
+void up() {
+	++itera;
 };
-Argument getArgument(const size_t id) {
-	return Argument(
-		getName(id),
-		getReturnValues(id),
-		getParents(id)
-	);
-};
-std::vector<Argument> getArguments(const size_t id) {
-	size_t numberOfArguments = getMaxIndex(id) + 1;
-	std::vector<size_t> argumentids;
-	for (size_t i = 0; i < numberOfArguments; ++i)
-		argumentids.push_back(getArgumentIdAt(id,i));
-	std::vector<Argument> arguments;
-	for (size_t i = 0; i < numberOfArguments; ++i)
-		arguments.push_back(getArgument(argumentids[i]));
-	return arguments;
-};
-ArgumentList getArgumentList(const size_t id) {
-	return ArgumentList(
-		getArguments(id)
-	);
-};
-Identifier getIdentifier(const size_t id) {
-	if (hasArguments(id))
-		return Identifier(
-			getNames(id),
-			getArgumentList(id)
-		);
-	return Identifier(
-		getNames(id)
-	);
-};
-std::map<size_t,Identifier> getAttributes(const size_t id) {
-	std::map<size_t,Identifier> values;
-	for (const auto& [ containerid , attributeid ] : ATTRIBUTES)
-		if (id == containerid)
-			values[attributeid] = getIdentifier(attributeid);
-	return values;
-};
-bool areDisjoint(const std::set<size_t>& a, const std::set<size_t>& b) {
-    std::vector<size_t> intersection;
-    std::set_intersection(a.begin(),a.end(),b.begin(),b.end(),std::back_inserter(intersection));
-    return intersection.empty();
-};
-bool referenceListContains(const std::set<Reference>& list,const Reference& reference) {
-	std::set<size_t> mainList = getByReference(reference);
-	for (const Reference& ref : list) {
-		std::set<size_t> argList = getByReference(ref);
-		if (!areDisjoint(argList,mainList))
-			return true;
-	};
-	return false;
-};
-bool referenceListIncludes(const std::set<Reference>& list1,const std::set<Reference>& list2) {
-	for (const Reference& reference : list1)
-		if (!referenceListContains(list2,reference))
-			return false;
-	return true;
-};
-bool argumentsMatch(const ArgumentList& arguments1,const ArgumentList& arguments2) {
-	if (arguments1.size() != arguments2.size())
-		return false;
-	for (size_t i = 0; i < arguments1.size(); ++i) {
-		if (arguments1[i].name != arguments2[i].name)
-			return false;
-		if (arguments1[i].returns.size() == 0 || referenceListIncludes(arguments1[i].returns,arguments2[i].returns))
-			return false;
-		if (arguments1[i].inherits.size() == 0 || referenceListIncludes(arguments1[i].inherits,arguments2[i].inherits))
-			return false;
-	};
-	return true;
-};
-std::set<size_t> getByIdentifier(const size_t id,const Identifier& identifier) {
-	std::map<size_t,Identifier> attrs1 = getAttributes(id);
-	std::map<size_t,Identifier> attrs2;
-	std::set<size_t> ids;
-	for (const auto& [ key , value ] : attrs1)
-		if (std::includes(value.names.begin(),value.names.end(),identifier.names.begin(),identifier.names.end()))
-			attrs2[key] = value;
-	if (!identifier.hasArguments) {
-		if (attrs2.size() == 1)
-			for (const auto& [ key , value ] : attrs2)
-				return key;
-		for (const auto& [ key , value ] : attrs2)
-			ids.insert(key);
-		return ids;
-	};
-	attrs1.clear();
-	for (const auto& [ key , value ] : attrs2)
-		if (value.hasArguments && argumentsMatch(identifier.arguments,value.arguments))
-			attrs1[key] = value;
-	for (const auto& [ key , value ] : attrs1)
-		ids.insert(key);
-	return ids;
-};
-std::set<size_t> getByReference(const size_t id,const Reference& reference) {
-	std::set<size_t> newids = getByIdentifier(id,reference[0]);
-	if (newids.size() == 0)
-		return getByReference(0,reference);
-	if (reference.size() > 1) {
-		std::set<size_t> ids;
-		for (const size_t newid : newids)
-			for (const size_t i : getByReference(newid,Reference(reference.begin(),reference.end())))
-				ids.insert(i);
-		if (ids.size() == 0)
-			return getByReference(0,reference);
-		return ids;
-	};
-	return newids;
-};
-*/
+//--------------------------------------------------------------------

@@ -49,7 +49,8 @@ std::string AST::to_string() const {
 		case GROUPER: 
 			if (arguments.size() > 0) return op[0] + arguments[0].to_string() + op[1];
 			return op[0] + op[1];
-		case UNARY: return op[0] + arguments[0].to_string();
+		case LEFT_UNARY: return op[0] + arguments[0].to_string();
+		case RIGHT_UNARY: return arguments[0].to_string() + op[0];
 		case BINARY:
 			r = arguments[0].to_string();
 			for (size_t i = 1; i < arguments.size(); ++i) {
@@ -66,7 +67,8 @@ std::string AST::repr() const {
 		case GROUPER:
 			if (arguments.size() > 0) return "GROUPER" + op[0] + arguments[0].repr() + op[1];
 			return "GROUPER" + op[0] + op[1];
-		case UNARY: return "UNARY(\"" + op[0] + "\")[" + arguments[0].repr() + "]";
+		case LEFT_UNARY: return "LEFT_UNARY(\"" + op[0] + "\")[" + arguments[0].repr() + "]";
+		case RIGHT_UNARY: return "RIGHT_UNARY(\"" + op[0] + "\")[" + arguments[0].repr() + "]";
 		case BINARY:
 			r = "BINARY(\"" + op[0] + "\")[";
 			if (arguments.size() > 0) {
