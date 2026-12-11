@@ -9,12 +9,14 @@
 #include "characters.h"
 
 struct Reference;
+struct Identifier;
 
 struct Argument {
 	std::string name;
 	std::set<Reference> returns;
 	std::set<Reference> inherits;
 
+	Argument();
 	Argument(const std::string name);
 	Argument(const std::string name,const std::set<Reference>& returns,const std::set<Reference>& inherits);
 

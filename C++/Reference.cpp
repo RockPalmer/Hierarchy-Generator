@@ -2,6 +2,8 @@
 
 #include "Reference.h"
 
+Argument::Argument():
+	Argument("") {};
 Argument::Argument(const std::string name):
 	Argument(name,{},{}) {};
 Argument::Argument(const std::string name,const std::set<Reference>& returns,const std::set<Reference>& inherits):
