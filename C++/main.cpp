@@ -722,19 +722,9 @@ void addAttribute(const size_t containerid,const size_t attributeid) {
 	ATTRIBUTES.emplace_back(containerid,attributeid);
 };
 void cmd_define(const size_t id,const std::string name) {
-	Identifer inner(name);
-	std::set<size_t> ids2,ids1 = getAttributeIdsByIdentifier(id,inner);
-	switch (ids1.size()) {
-		case 0:
-			defineAttributeByIdentifier(id,identifier);
-			break;
-		case 1:
-			ids2 = getAttributeIdsByIdentifier(identifier);
-			break;
-	};
-	size_t entityid = addEntity();
-	addAttribute(id,entityid);
-	addEntityName(entityid,name);
+	Identifer identifier(name);
+	std::set<size_t> ids = getAttributeIdsByIdentifier(id,identifer);
+	
 };
 void cmd_define(const size_t id,const Argument& argument) {
 	Identifer inner(identifier.names);
@@ -754,11 +744,11 @@ void cmd_define(const size_t id,const Argument& argument) {
 void cmd_define(const size_t id,const AST& ast) {
 	if (ast.type == NONE) {
 		if (!Characters::canBeName(ast.to_string())) {
-			errorMessage("");
+			errorMessage("Invalid type name");
 			return;
 		};		
 		if (getAttributeIdsByIdentifier(id,ASTtoIdentifier(ast)).size() > 0) {
-			errorMessage("");
+			errorMessage("This type is already defined");
 			return;
 		};
 		cmd_define(id,ast.to_string());
