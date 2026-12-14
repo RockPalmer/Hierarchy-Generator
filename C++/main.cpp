@@ -752,10 +752,12 @@ void cmd_define(const size_t id,const AST& ast) {
 			return;
 		};
 		cmd_define(id,ast.to_string());
+	} else if (ast.type == RIGHT_UNARY && ast.op[0] == Characters::ARGUMENT_REFERENCE_DELIMITER) {
+		
 	} else if (ast.type == BINARY) {
 		if (ast.op[0] == Characters::REFERENCE_DELIMITER) { // define <reference>
 			if (!isReference(ast)) {
-				errorMessage("");
+				errorMessage("Invalid Reference");
 				return;
 			};
 			Reference reference = ASTtoReference(ast);
@@ -763,14 +765,14 @@ void cmd_define(const size_t id,const AST& ast) {
 			if (reference.size() == 2) {
 				ids = getAttributeIdsByIdentifier(reference[0]);
 				if (ids.size() != 1) {
-					errorMessage("");
+					errorMessage("Reference is ambiguous");
 					return;
 				};
 			} else {
 				Reference innerref = Reference(reference.begin(),reference.end() - 1);
 				ids = getAttributeIdsByReference(id,innerref);
 				if (ids.size() != 1) {
-					errorMessage("");
+					errorMessage("Reference is ambiguous");
 					return;
 				};
 			};
@@ -834,6 +836,10 @@ void handleCommand(const std::string value) {
 	};
 	command = trim(line.substr(0,index));	
 	arguments = trim(line.substr(index));
+
+	if (command == "define") {
+		cmd_define(parse(arguments));
+	};
 };
 void prt(std::string value) {
 	std::string result = "";
