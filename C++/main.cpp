@@ -19,16 +19,16 @@ size_t TOP = 0;
 size_t itera = 0;
 size_t CURRENT = TOP;
 
-std::vector<std::tuple<size_t,bool>> ENTITIES = {
+std::set<std::tuple<size_t,bool>> ENTITIES = {
 	{0,false}
 };
-std::vector<std::tuple<size_t,std::string>> ENTITY_NAMES = {
+std::set<std::tuple<size_t,std::string>> ENTITY_NAMES = {
 	make_tuple(0,Characters::TOP_REFERENCE)
 };
-std::vector<std::tuple<size_t,size_t>> PARENTS;
-std::vector<std::tuple<size_t,size_t>> RETURNS;
-std::vector<std::tuple<size_t,size_t,size_t>> ATTRIBUTES;
-std::vector<std::tuple<size_t,size_t,size_t>> ARGUMENTS;
+std::set<std::tuple<size_t,size_t>> PARENTS;
+std::set<std::tuple<size_t,size_t>> RETURNS;
+std::set<std::tuple<size_t,size_t,size_t>> ATTRIBUTES;
+std::set<std::tuple<size_t,size_t,size_t>> ARGUMENTS;
 
 AST parse(const AST& ast);
 AST parseBinary(const AST& ast,const size_t index);
@@ -466,12 +466,11 @@ Reference getReference(const size_t id) {
 		lineageIdentifiers.push_back(getIdentifier(x));
 	return Reference(lineageIdentifiers);
 };
-size_t addEntity() {
+size_t getNextEntityId() {
 	size_t max_id = 0;
 	for (const auto [ entityid , hasArguments ] : ENTITIES)
 		if (entityid > max_id)
 			max_id = entityid + 1;
-	ENTITIES.emplace_back(max_id,false,false);
 	return max_id;
 };
 size_t getArgumentId(const size_t id,const size_t idx) {
@@ -549,9 +548,9 @@ std::set<size_t> filterIdsByArguments(const std::set<size_t>& attributeids,const
 };
 std::set<size_t> filterIdsByIdentifier(const std::set<size_t>& attributeids,const Identifier& identifier) {
 	std::set<size_t> attrs = attributeids;
-	attrs = filterIdsByNames(attrs,identifer.names);
+	attrs = filterIdsByNames(attrs,identifier.names);
 	if (identifier.hasArguments)
-		attrs = filterIdsByArguments(attrs,identifer.arguments);
+		attrs = filterIdsByArguments(attrs,identifier.arguments);
 	return attrs;
 };
 std::set<size_t> filterIdsByNames(const std::set<size_t>& attributeids,const std::set<std::string>& names) {
@@ -715,99 +714,132 @@ std::vector<size_t> getLineage(const size_t id) {
 		lineage.push_back(ids[i]);
 	return lineage;
 };
+void addEntity(const size_t id) {
+	ENTITIES.emplace(id,false);
+};
 void addEntityName(const size_t id,const std::string name) {
-	ENTITY_NAMES.emplace_back(id,name);
+	ENTITY_NAMES.emplace(id,name);
 };
 void addAttribute(const size_t containerid,const size_t attributeid) {
 	ATTRIBUTES.emplace_back(containerid,attributeid);
 };
 void cmd_define(const size_t id,const std::string name) {
-	Identifer identifier(name);
-	std::set<size_t> ids = getAttributeIdsByIdentifier(id,identifer);
-	
-};
-void cmd_define(const size_t id,const Argument& argument) {
-	Identifer inner(identifier.names);
-	std::set<size_t> ids2,ids1 = getAttributeIdsByIdentifier(id,inner);
-	switch (ids1.size()) {
-		case 0:
-			defineAttributeByIdentifier(id,identifier);
-			break;
-		case 1:
-			ids2 = getAttributeIdsByIdentifier(identifier);
-			break;
+	if (!Characters::canBeName(name)) {
+		errorMessage("Invalid type name: " + name);
+		return;
 	};
-	size_t entityid = addEntity();
-	addAttribute(id,entityid);
-	addEntityName(entityid,name);
+	Identifier identifier(name);
+	if (getAttributeIdsByIdentifier(id,identifier).size() > 0) {
+		errorMessage("Type name already defined: " + name);
+		return;
+	};
+	size_t newid = getNextEntityId();
+	addEntity(newid);
+	addEntityName(newid,name);
+	addAttribute(id,newid);
+};
+void cmd_define(const size_t id,const std::set<std::string>& names) {
+	for () {
+		
+	};
+	if (!Characters::canBeName(name)) {
+		errorMessage("Invalid type name: " + name);
+		return;
+	};
+	Identifier identifier(name);
+	if (getAttributeIdsByIdentifier(id,identifier).size() > 0) {
+		errorMessage("Type name already defined: " + name);
+		return;
+	};
+	size_t newid = getNextEntityId();
+	addEntity(newid);
+	addEntityName(newid,name);
+	addAttribute(id,newid);
+};
+void cmd_define_inheritance(const size_t id,const Reference& child,const std::set<Reference>& parentSet) {
+	std::vector<Reference> parents(parentSet.begin(),parentSet.end());
+	std::set<size_t> ids = getAttributeIdsByReference(id,child);
+	if (ids.size() != 1) {
+		errorMessage("Reference is ambiguous: " + child.to_string());
+		return;
+	};
+	size_t mainid = *ids.begin();
+	std::vector<size_t> parentids;
+	for (const Reference& reference : parents) {
+		ids = getAttributeIdsByReference(id,reference);
+		if (ids.size() != 1) {
+			errorMessage("Reference is ambiguous: " + reference.to_string());
+			return;
+		};
+		parentids.push_back(*ids.begin());
+	};
+	for (size_t i = 0; i < parentids.size(); ++i) {
+		if (checkCycle(mainid,parentids[i])) {
+			errorMessage("Defining " + child.to_string() + " " + Characters::INHERIT_OPERATOR + " " + parents[i].to_string() + " produces cyclical inheritance");
+			return;
+		};
+	};
 };
 void cmd_define(const size_t id,const AST& ast) {
 	if (ast.type == NONE) {
-		if (!Characters::canBeName(ast.to_string())) {
-			errorMessage("Invalid type name");
-			return;
-		};		
-		if (getAttributeIdsByIdentifier(id,ASTtoIdentifier(ast)).size() > 0) {
-			errorMessage("This type is already defined");
+		cmd_define(ast.to_string());
+	} else if (ast.type == GROUPER) {
+		if (ast.size() == 0) {
+			errorMessage("Invalid argument for command 'define'");
 			return;
 		};
-		cmd_define(id,ast.to_string());
-	} else if (ast.type == RIGHT_UNARY && ast.op[0] == Characters::ARGUMENT_REFERENCE_DELIMITER) {
-		
+		cmd_define(ast[0]);
 	} else if (ast.type == BINARY) {
-		if (ast.op[0] == Characters::REFERENCE_DELIMITER) { // define <reference>
+		if (ast.op[0] == Characters::GENERAL_DELIMITER) {
+			if (!isNameList(ast)) {
+				errorMessage("Invalid type name list: " + ast.to_string());
+				return;
+			};
+			cmd_define(ASTtoNameList(ast));
+		} else if (ast.op[0] == Characters::ARGUMENT_OPERATOR) {
+			if (!isIdentifier(ast)) {
+				errorMessage("Invalid Reference: " + ast.to_string());
+				return;
+			};
+			cmd_define(ASTtoIdentifier(ast));
+		} else if (ast.op[0] == Characters::EQUALITY_OPERATOR) {
+			if (ast.size() != 2) {
+				errorMessage("Invalid syntax");
+				return;
+			};
+			if (!isReference(ast[0])) {
+
+			};
+		} else if (ast.op[0] == Characters::REFERENCE_DELIMITER || ast.op[0] == Characters::ARGUMENT_REFERENCE_DELIMITER) { // define <reference>
 			if (!isReference(ast)) {
 				errorMessage("Invalid Reference");
 				return;
 			};
-			Reference reference = ASTtoReference(ast);
-			std::set<size_t> ids;
-			if (reference.size() == 2) {
-				ids = getAttributeIdsByIdentifier(reference[0]);
-				if (ids.size() != 1) {
-					errorMessage("Reference is ambiguous");
-					return;
-				};
-			} else {
-				Reference innerref = Reference(reference.begin(),reference.end() - 1);
-				ids = getAttributeIdsByReference(id,innerref);
-				if (ids.size() != 1) {
-					errorMessage("Reference is ambiguous");
-					return;
-				};
-			};
-			size_t attributeid = *ids.begin();
-			cmd_define(attributeid,reference[reference.size() - 1]);
-		} else if (ast.op[0] == Characters::ARGUMENT_REFERENCE_DELIMITER) {
-			if (!isReference(ast)) {
-				errorMessage("");
-				return;
-			};
-			Reference reference = ASTtoReference(ast);
-			Reference mainReference(reference.begin(),reference.end());
-			std::set<size_t> ids = getAttributeIdsByReference(mainReference);
-			if (ids.size() != 1) {
-				errorMessage("");
-				return;
-			};
-			size_t attributeid = *ids.begin();
-			if (getArgumentIdsByIdentifier(attributeid,reference.argumentIdentifier).size() > 0) {
-				errorMessage("");
-				return;
-			};
-			cmd_define(attributeid,Argument(reference.argumentIdentifier.to_string()));
+			cmd_define(ASTtoReference(ast));
 		} else if (ast.op[0] == Characters::INHERIT_OPERATOR) {
-			// Define attribute with identifier
+			if (ast.size() != 2) {
+				errorMessage("Invalid syntax");
+				return;
+			};
+			if (!isReference(ast[0])) {
+				errorMessage("Invalid reference: " + ast[0].to_string());
+				return;
+			};
+			Reference child = ASTtoReference(ast[0]);
+			std::set<Reference> parents;
+			if (isReference(ast[1])) {
+				parents.insert(ASTtoReference(ast[1]));
+			} else if (isIntersection(ast[1])) {
+				parents = ASTtoIntersection(ast[1]);
+			} else {
+				errorMessage("Invalid base type: " + ast[1].to_string());
+				return;
+			};
+			cmd_define_inheritance(child,parents);
 		} else if (ast.op[0] == Characters::BEQUEATH_OPERATOR) {
 			// Define attribute with identifier
 		} else if (ast.op[0] == Characters::INSTANCE_OPERATOR) {
 
-		} else if (ast.op[0] == Characters::EQUALITY_OPERATOR) {
-			
-		} else if (ast.op[0] == Characters::GENERAL_DELIMITER) {
-			
-		} else if (ast.op[0] == Characters::ARGUMENT_OPERATOR) {
-			
 		};
 	};
 };
@@ -819,7 +851,7 @@ void defineAttributeByIdentifier(const size_t containerid,const Identifier& iden
 	size_t attributeid = addEntity();
 	addAttribute(containerid,attributeid);
 	addEntityName(attributeid,identifier.name);
-	if (identifer.hasArguments) 
+	if (identifier.hasArguments) 
 		addArguments(attributeid,identifier.arguments);
 };
 void dn() {

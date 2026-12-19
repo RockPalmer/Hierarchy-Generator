@@ -148,7 +148,13 @@ bool isIndex(const AST& ast) {
 };
 bool isNameList(const AST& ast) {
 	if (isName(ast)) return true;
-	if (ast.type == GROUPER && ast.op[0] == Characters::GENERAL_OPEN && ast.op[1] == Characters::GENERAL_OPEN) return isNameList(ast[0]);
+	if (
+		ast.type == GROUPER &&
+		ast.size() == 1 &&
+		ast.op.size() == 2 &&
+		ast.op[0] == Characters::GENERAL_OPEN &&
+		ast.op[0] == Characters::GENERAL_CLOSE
+	) return isNameList(ast[0]);
 	if (ast.type != BINARY || ast.op[0] != Characters::GENERAL_DELIMITER) return false;
 	for (const AST& a : ast) if (!isName(a)) return false;
 	return true;
@@ -176,8 +182,15 @@ bool isArgumentList(const AST& ast) {
 };
 bool isArgument(const AST& ast) {
 	if (isNonInheritingArgument(ast)) return true;
+	if (
+		ast.type == GROUPER &&
+		ast.size() == 1 &&
+		ast.op.size() == 2 &&
+		ast.op[0] == Characters::GENERAL_OPEN &&
+		ast.op[0] == Characters::GENERAL_CLOSE
+	) return isArgument(ast[0]);
 	if (ast.type == NONE) return ast.to_string() == Characters::POSITIONAL_DELIMITER || ast.to_string() == Characters::KEYWORD_DELIMITER;
-	if (ast.type == BINARY || ast.size() == 2 && ast.op[0] == Characters::INHERIT_OPERATOR) return (
+	if (ast.type == BINARY && ast.size() == 2 && ast.op[0] == Characters::INHERIT_OPERATOR) return (
 		isNonInheritingArgument(ast[0]) && (
 			isIntersection(ast[1]) ||
 			isReference(ast[1])
@@ -204,11 +217,25 @@ bool isNonInstanceArgument(const AST& ast) {
 	);
 };
 bool isUnion(const AST& ast) {
+	if (
+		ast.type == GROUPER &&
+		ast.size() == 1 &&
+		ast.op.size() == 2 &&
+		ast.op[0] == Characters::GENERAL_OPEN &&
+		ast.op[0] == Characters::GENERAL_CLOSE
+	) return isUnion(ast[0]);
 	if (ast.type != BINARY || ast.op[0] != Characters::UNION_OPERATOR) return false;
 	for (const AST& a : ast) if (!isReference(a)) return false;
 	return true;
 };
 bool isIntersection(const AST& ast) {
+	if (
+		ast.type == GROUPER &&
+		ast.size() == 1 &&
+		ast.op.size() == 2 &&
+		ast.op[0] == Characters::GENERAL_OPEN &&
+		ast.op[0] == Characters::GENERAL_CLOSE
+	) return isIntersection(ast[0]);
 	if (ast.type != BINARY || ast.op[0] != Characters::INTERSECTION_OPERATOR) return false;
 	for (const AST& a : ast) if (!isReference(a)) return false;
 	return true;
