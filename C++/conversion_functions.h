@@ -15,8 +15,8 @@ ArgumentList ASTtoArgumentList(const AST& ast);
 Argument ASTtoArgument(const AST& ast);
 Argument ASTtoNonInheritingArgument(const AST& ast);
 Argument ASTtoNonInstanceArgument(const AST& ast);
-std::set<Reference> ASTtoUnion(const AST& ast);
-std::set<Reference> ASTtoIntersection(const AST& ast);
+std::vector<Reference> ASTtoUnion(const AST& ast);
+std::vector<Reference> ASTtoIntersection(const AST& ast);
 
 bool isReference(const AST& ast);
 bool isIdentifier(const AST& ast);

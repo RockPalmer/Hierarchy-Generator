@@ -1,6 +1,7 @@
 #include "characters.h"
 
 namespace Characters {
+	const std::string ATTRIBUTE_LIST_DELIMITER = ";";
 	const std::string PARENT_REFERENCE = "^";
 	const std::string TOP_REFERENCE = "~";
 	const std::string POSITIONAL_DELIMITER = "/";
@@ -29,6 +30,7 @@ namespace Characters {
 	const std::string DICT_ARGUMENT_OPERATOR = "**";
 	const std::string OPTIONAL_ARGUMENT_OPERATOR = "?";
 	const std::vector<std::string> BINOPS = {
+		ATTRIBUTE_LIST_DELIMITER,
 		GENERAL_DELIMITER,
 		BEQUEATH_OPERATOR,
 		INHERIT_OPERATOR,

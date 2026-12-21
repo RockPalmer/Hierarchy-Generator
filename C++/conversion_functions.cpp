@@ -95,16 +95,26 @@ Argument ASTtoNonInheritingArgument(const AST& ast) {
 Argument ASTtoNonInstanceArgument(const AST& ast) {
 	return Argument(ast.to_string());
 };
-std::set<Reference> ASTtoUnion(const AST& ast) {
-	std::set<Reference> values;
-	for (const AST& a : ast)
-		values.insert(ASTtoReference(a));
+std::vector<Reference> ASTtoUnion(const AST& ast) {
+	std::vector<Reference> values;
+	Reference ref;
+	for (const AST& a : ast) {
+		ref = ASTtoReference(a);
+		if (values.find(ref) == values.end()) {
+			values.push_back(ref);
+		};
+	};
 	return values;
 };
-std::set<Reference> ASTtoIntersection(const AST& ast) {
-	std::set<Reference> values;
-	for (const AST& a : ast)
-		values.insert(ASTtoReference(a));
+std::vector<Reference> ASTtoIntersection(const AST& ast) {
+	std::vector<Reference> values;
+	Reference ref;
+	for (const AST& a : ast) {
+		ref = ASTtoReference(a);
+		if (values.find(ref) == values.end()) {
+			values.push_back(ref);
+		};
+	};
 	return values;
 };
 

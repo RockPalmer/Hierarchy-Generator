@@ -6,6 +6,7 @@
 #include <regex>
 
 namespace Characters {
+	extern const std::string ATTRIBUTE_LIST_DELIMITER;
 	extern const std::string PARENT_REFERENCE;
 	extern const std::string TOP_REFERENCE;
 	extern const std::string POSITIONAL_DELIMITER;

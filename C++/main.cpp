@@ -723,20 +723,31 @@ void addEntityName(const size_t id,const std::string name) {
 void addAttribute(const size_t containerid,const size_t attributeid) {
 	ATTRIBUTES.emplace_back(containerid,attributeid);
 };
-void cmd_define(const size_t id,const std::string name) {
+bool cmd_define(const size_t id,const std::string name) {
 	if (!Characters::canBeName(name)) {
 		errorMessage("Invalid type name: " + name);
-		return;
+		return false;
 	};
 	Identifier identifier(name);
 	if (getAttributeIdsByIdentifier(id,identifier).size() > 0) {
 		errorMessage("Type name already defined: " + name);
-		return;
+		return false;
 	};
 	size_t newid = getNextEntityId();
 	addEntity(newid);
 	addEntityName(newid,name);
 	addAttribute(id,newid);
+};
+bool cmd_define(const size_t id,const Identifier& identifier) {
+	Identifier inner(identifier.names);
+	std::set<size_t> ids = getAttributeIdsByIdentifier(identifier);
+	if (ids.size() == 1) {
+		if (!checkHasArguments(newid) && identifier.hasArguments) {
+			size_t newid = *ids.begin();
+			return cmd_define(newid,identifier.arguments);
+		};
+
+	};
 };
 void cmd_define(const size_t id,const std::set<std::string>& names) {
 	for () {
@@ -780,68 +791,174 @@ void cmd_define_inheritance(const size_t id,const Reference& child,const std::se
 		};
 	};
 };
-void cmd_define(const size_t id,const AST& ast) {
-	if (ast.type == NONE) {
-		cmd_define(ast.to_string());
-	} else if (ast.type == GROUPER) {
-		if (ast.size() == 0) {
-			errorMessage("Invalid argument for command 'define'");
-			return;
+bool cmd_define(const size_t id,const AST& ast) {
+	if (ast.type == NONE) { // define TYPE_NAME
+		return cmd_define(id,ast.to_string());
+	};
+	if (ast.type == GROUPER) { // define (BLOB)
+		if (
+			ast.op.size() != 2 ||
+			ast.op[0] != Characters::GENERAL_OPEN ||
+			ast.op[1] != Characters::GENERAL_CLOSE ||
+			ast.size() == 0
+		) {
+			errorMessage("Invalid argument for command 'define': " + ast.to_string());
+			return false;
 		};
-		cmd_define(ast[0]);
-	} else if (ast.type == BINARY) {
+		return cmd_define(id,ast[0]);
+	};
+	if (ast.type == BINARY) {
+		// define NAME_LIST
 		if (ast.op[0] == Characters::GENERAL_DELIMITER) {
 			if (!isNameList(ast)) {
 				errorMessage("Invalid type name list: " + ast.to_string());
-				return;
+				return false;
 			};
-			cmd_define(ASTtoNameList(ast));
-		} else if (ast.op[0] == Characters::ARGUMENT_OPERATOR) {
+			return cmd_define(id,ASTtoNameList(ast));
+		};
+		// define TYPE_NAME(ARGUMENT_LIST)
+		if (ast.op[0] == Characters::ARGUMENT_OPERATOR) {
 			if (!isIdentifier(ast)) {
-				errorMessage("Invalid Reference: " + ast.to_string());
-				return;
+				errorMessage("Invalid reference: " + ast.to_string());
+				return false;
 			};
-			cmd_define(ASTtoIdentifier(ast));
-		} else if (ast.op[0] == Characters::EQUALITY_OPERATOR) {
-			if (ast.size() != 2) {
-				errorMessage("Invalid syntax");
-				return;
-			};
-			if (!isReference(ast[0])) {
-
-			};
-		} else if (ast.op[0] == Characters::REFERENCE_DELIMITER || ast.op[0] == Characters::ARGUMENT_REFERENCE_DELIMITER) { // define <reference>
+			return cmd_define(id,ASTtoIdentifier(ast));
+		};
+		// define REFERENCE
+		if (
+			ast.op[0] == Characters::REFERENCE_DELIMITER ||			// define arg1.arg2
+			ast.op[0] == Characters::ARGUMENT_REFERENCE_DELIMITER	// define arg1!arg2
+		) {
 			if (!isReference(ast)) {
 				errorMessage("Invalid Reference");
-				return;
+				return false;
 			};
-			cmd_define(ASTtoReference(ast));
-		} else if (ast.op[0] == Characters::INHERIT_OPERATOR) {
+			return cmd_define(ASTtoReference(ast));
+		};
+		// define REFERENCE = PREDICATE
+		if (ast.op[0] == Characters::EQUALITY_OPERATOR) { // define REFERENCE = PREDICATE
 			if (ast.size() != 2) {
 				errorMessage("Invalid syntax");
-				return;
+				return false;
 			};
 			if (!isReference(ast[0])) {
 				errorMessage("Invalid reference: " + ast[0].to_string());
-				return;
+				return false;
 			};
-			Reference child = ASTtoReference(ast[0]);
-			std::set<Reference> parents;
+			Reference reference = ASTtoReference(ast[0]);
+			std::set<size_t> ids = getAttributeIdsByReference(id,reference);
+			if (ids.size() == 0) {
+				if (!try_cmd_define(id,reference)) {
+					return false;
+				};
+				ids = getAttributeIdsByReference(id,reference);
+			};
+			size_t newid = *ids.begin();
+			// define REFERENCE = {ATTRIBUTE_LIST}
+			if (
+				ast[1].type == GROUPER &&
+				ast[1].op.size() == 2 &&
+				ast[1].size() > 0 &&
+				ast[1].op[0] == Characters::ATTRIBUTE_LIST_OPEN &&
+				ast[1].op[0] == Characters::ATTRIBUTE_LIST_CLOSE
+			) {
+				if (
+					ast[1][0].type == BINARY &&
+					ast[1][0].op.size() > 0 &&
+					ast[1][0].op[0] == Characters::ATTRIBUTE_LIST_DELIMITER
+				) {
+					for (const AST& a : ast[1][0]) {
+						if (!cmd_define(newid,a)) {
+							return false;
+						};
+					};
+				};
+			};
+			// define REFERENCE = NAME_LIST
+			if (isNameList(ast[1])) {
+				return cmd_define(newid,ASTtoNameList(ast[1]));
+			};
+			errorMessage("Invalid equality predicate: " + ast[1].to_string());
+			return false;
+		};
+		// define LVALUE = PREDICATE
+		if (ast.op[0] == Characters::INHERIT_OPERATOR) {
+			if (ast.size() != 2) {
+				errorMessage("Invalid syntax");
+				return false;
+			};
+			size_t newid;
+			if (isReference(ast[0])) {
+				Reference child = ASTtoReference(ast[0]);
+				std::set<size_t> ids = getAttributeIdsByReference(id,child);
+				if (ids.size() == 0) {
+					if (!cmd_define(id,child)) {
+						return false;
+					};
+					ids = getAttributeIdsByReference(id,child);
+				};
+				newid = *ids.begin();
+			};
+			std::vector<Reference> predicates;
 			if (isReference(ast[1])) {
-				parents.insert(ASTtoReference(ast[1]));
+				predicates.push_back(ASTtoReference(ast[1]));
 			} else if (isIntersection(ast[1])) {
-				parents = ASTtoIntersection(ast[1]);
+				predicates = ASTtoIntersection(ast[1]);
 			} else {
 				errorMessage("Invalid base type: " + ast[1].to_string());
-				return;
+				return false;
 			};
-			cmd_define_inheritance(child,parents);
-		} else if (ast.op[0] == Characters::BEQUEATH_OPERATOR) {
-			// Define attribute with identifier
-		} else if (ast.op[0] == Characters::INSTANCE_OPERATOR) {
-
+			std::vector<size_t> predicateids;
+			for (const Reference& ref : predicates) {
+				ids = getAttributeIdsByReference(id,ref);
+				if (ids.size() != 1) {
+					errorMessage("Reference is ambiguous: " + ref.to_string());
+					return false;
+				};
+				predicateids.push_back(*ids.begin());
+			};
+			return cmd_define_inheritance(newid,predicateids);
+		};
+		if (ast.op[0] == Characters::INSTANCE_OPERATOR) {
+			if (ast.size() != 2) {
+				errorMessage("Invalid syntax");
+				return false;
+			};
+			size_t newid;
+			if (isReference(ast[0])) {
+				Reference child = ASTtoReference(ast[0]);
+				std::set<size_t> ids = getAttributeIdsByReference(id,child);
+				if (ids.size() == 0) {
+					if (!cmd_define(id,child)) {
+						return false;
+					};
+					ids = getAttributeIdsByReference(id,child);
+				};
+				newid = *ids.begin();
+			};
+			std::vector<Reference> predicates;
+			if (isReference(ast[1])) {
+				predicates.push_back(ASTtoReference(ast[1]));
+			} else if (isIntersection(ast[1])) {
+				predicates = ASTtoIntersection(ast[1]);
+			} else {
+				errorMessage("Invalid base type: " + ast[1].to_string());
+				return false;
+			};
+			std::vector<size_t> predicateids;
+			for (const Reference& ref : predicates) {
+				ids = getAttributeIdsByReference(id,ref);
+				if (ids.size() != 1) {
+					errorMessage("Reference is ambiguous: " + ref.to_string());
+					return false;
+				};
+				predicateids.push_back(*ids.begin());
+			};
+			return cmd_define_instance(newid,predicateids);
 		};
 	};
+	errorMessage("Invalid syntax: " + ast.to_string());
+	return false;
 };
 void defineAttributeByIdentifier(const size_t containerid,const Identifier& identifier) {
 	if (getAttributeIdsByIdentifier(containerid,identifier).size() > 0) {

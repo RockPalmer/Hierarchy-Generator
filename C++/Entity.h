@@ -4,9 +4,10 @@
 #include "Reference.h"
 
 struct Entity {
-	size_t id;
+	NameList nameList;
 	bool hasArguments;
 	ArgumenList arguments;
+	Intersection inheritanceList;
 
 	Entity(const size_t id,const bool hasArguments);
 };
