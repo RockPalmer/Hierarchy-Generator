@@ -1,36 +1,90 @@
-cmd_define(ast: AST):
+bool define(Reference current,AST ast):
 	match ast.type:
 		case NONE:
-			return ensure_defined(ASTtoReference(ast))
+			return ensureDefined(current,ASTtoReference(ast))
 		case GROUPER:
-			if ast.op != GENERAL_GROUPER:
+			if ast.op != GENERAL_GROUPER or ast.size() == 0:
 				return false
-			return cmd_define(ast[0])
+			return define(id,ast[0])
 		case RIGHT_UNARY:
 			if not isReference(ast[0]):
 				return false
-			reference: Reference = ASTtoReference(ast[0])
-			if not ensure_defined(reference):
+			Reference reference = ASTtoReference(ast[0])
+			if not ensureDefined(current,reference):
 				return false
 			match ast.op
 				case OPTIONAL_ARGUMENT_OPERATOR:
 					if not isArgument(reference) or isOptionalArgument(reference):
 						return false
-					define_optional_argument(reference)
+					define_optional_argument(current,reference)
 					return true
 				case ARGUMENT_REFERENCE_DELIMITER:
 					if isArgument(reference) or hasArguments(reference):
 						return false
-					addArgumentList(reference)
+					addArgumentList(current,reference)
 					return true
-				default: return false
+				default:
+					return false
 			return false
 		case BINARY:
 			match ast.op:
-				case GENERAL_DELIMITER || ARGUMENT_OPERATOR || REFERENCE_DELIMITER || ARGUMENT_REFERENCE_DELIMITER:
+				case ARGUMENT_OPERATOR || REFERENCE_DELIMITER || ARGUMENT_REFERENCE_DELIMITER:
 					if not isReference(ast):
 						return false
-					return cmd_define(ASTtoReference(ast))
+					return define(current,ASTtoReference(ast))
 				case EQUALITY_OPERATOR:
-					if ast.size() != 2:
+					if ast.size() != 2 or not isReference(ast[0]) or not isAttributeList(ast[1]):
 						return false
+					Reference reference = ASTtoReference(ast[0])
+					if not ensureDefined(current,reference):
+						return false
+					attributeList = ASTtoAttributeList(ast[1])
+					for attribute in attributeList:
+						if not can_define(reference,attribute):
+							return false
+					for attribute in attributeList:
+						define(reference,attribute)
+				case INHERITANCE_OPERATOR:
+					if ast.size() != 2 or not isReference(ast[0]):
+						return false
+					Reference reference = ASTtoReference(ast[0])
+					if not ensureDefined(current,reference):
+						return false
+					parentReferences: set<Reference>
+					if isReference(ast[1]):
+						parentReferences = {ASTtoReference(ast[1])}
+					else if isIntersection(ast[1]):
+						parentReferences = ASTtoIntersection(ast[1])
+					else:
+						return false
+					for ref in parentReferences:
+						if not defined(ref) or createsCycle(reference,ref):
+							return false
+					for ref in parentReference:
+						defineInheritance(reference,ref)
+				case INSTANCE_OPERATOR:
+					if ast.size() != 2 or not isReference(ast[0]):
+						return false
+					Reference reference = ASTtoReference(ast[0])
+					if not ensureDefined(current,reference):
+						return false
+					typeReferences: set<Reference>
+					if isReference(ast[1]):
+						typeReferences = {ASTtoReference(ast[1])}
+					else if isIntersection(ast[1]):
+						typeReferences = ASTtoIntersection(ast[1])
+					else:
+						return false
+					for ref in typeReferences:
+						if not defined(ref):
+							return false
+					for ref in typeReference:
+						defineInstance(reference,ref)
+bool ensureDefined(Reference top,Reference reference):
+	Reference current = top
+	for identifier in reference:
+		current += identifier
+		if not defined(current):
+			if not define(current):
+				return false
+	return true

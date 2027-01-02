@@ -9,7 +9,7 @@ namespace Characters {
 	const std::string REFERENCE_DELIMITER = ".";
 	const std::string ARGUMENT_REFERENCE_DELIMITER = "!";
 	const std::string INTERSECTION_OPERATOR = "&";
-	const std::string UNION_OPERATOR = "!";
+	const std::string UNION_OPERATOR = "|";
 	const std::string BEQUEATH_OPERATOR = ">";
 	const std::string INHERIT_OPERATOR = "<";
 	const std::string INSTANCE_OPERATOR = ":";
